@@ -13,7 +13,7 @@ const SearchBar = () => {
     const handleSearch = (e) => {
         e.preventDefault();
         if (searchTerm.trim()) {
-            navigate(`/collections?search=${encodeURIComponent(searchTerm.trim())}`);
+            navigate(`/semantic-search?q=${encodeURIComponent(searchTerm.trim())}`);
         }
         setIsOpen(false);
     }

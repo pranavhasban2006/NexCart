@@ -34,7 +34,8 @@ ${cartContext}
 ### Featured & Available Products Catalog
 ${catalogContext ? catalogContext : 'No products loaded.'}
 
-Respond in a concise, friendly, and helpful tone. Format responses with markdown for readability.`;
+Respond in a concise, friendly, and helpful tone. Format responses with markdown for readability.
+IMPORTANT ACTION INSTRUCTION: If the user explicitly asks to go to checkout, proceed to checkout, or pay for their items, you MUST append exactly "[ACTION:REDIRECT_CHECKOUT]" at the very end of your response so the frontend can redirect them.`;
 
         // Format history for Gemini API
         const formattedMessages = messages.map(msg => ({

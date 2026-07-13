@@ -14,6 +14,7 @@ const adminRoutes=require("./routes/adminroutes");
 const productadminroutes=require("./routes/productadminroutes");
 const adminorderroutes=require("./routes/adminorderroutes");
 const chatRoutes=require("./routes/chatRoutes");
+const searchRoutes=require("./routes/searchRoutes");
 
 const app=express();
 
@@ -35,6 +36,7 @@ app.use("/api/admin/orders",adminorderroutes);
 app.use("/api/users",userRoutes);
 app.use("/api/products",productRoutes);
 app.use("/api/chat",chatRoutes);
+app.use("/api/search", searchRoutes);
 
 app.get("/",(req,res)=>{
     res.send("Hello World");

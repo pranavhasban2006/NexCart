@@ -122,11 +122,7 @@ const productSchema=new mongoose.Schema({
     weight:{
         type:Number,
         required:true
-    },
-
-    
-    
-    
+    }
 },{
     timestamps:true
 });

@@ -8,6 +8,7 @@ import Collection from './pages/Collection'
 import ProductDetails from './components/Products/ProductDetails'
 import Checkout from './pages/Checkout'
 import OrderConfirmation from './pages/OrderConfirmation'
+import SemanticSearch from './pages/SemanticSearch'
 import AdminLayout from './components/Admin/AdminLayout'
 import AdminDashboard from './pages/AdminDashboard'
 import UserManagement from './pages/UserManagement'
@@ -31,6 +32,7 @@ function App() {
             <Route path="profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
             <Route path="collections" element={<Collection />} />
             <Route path="collections/:collectionName" element={<Collection />} />
+            <Route path="semantic-search" element={<SemanticSearch />} />
             <Route path="product/:id" element={<ProductDetails />} />
             <Route path="checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
             <Route path="order-confirmation" element={<ProtectedRoute><OrderConfirmation /></ProtectedRoute>} />

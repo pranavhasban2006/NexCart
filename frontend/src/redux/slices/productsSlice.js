@@ -58,6 +58,12 @@ export const fetchSimilarProducts=createAsyncThunk("products/fetchSimilarProduct
     return response.data;
 });
 
+// Async thunk for Semantic Search
+export const fetchSemanticSearch=createAsyncThunk("products/fetchSemanticSearch",async({query})=>{
+    const response = await axios.post(`${import.meta.env.VITE_API_URL}/api/search/semantic`, { query });
+    return response.data;
+});
+
 const productsSlice=createSlice({
     name:"products",
     initialState:{
@@ -65,6 +71,9 @@ const productsSlice=createSlice({
         product:[],
         selectedProducts:[],
         similarProducts:[],
+        semanticProducts:[],
+        semanticLoading:false,
+        semanticError:null,
         loading:false,
         error:null,
         filters:{
@@ -143,6 +152,18 @@ const productsSlice=createSlice({
         .addCase(fetchSimilarProducts.rejected,(state,action)=>{
             state.loading=false;
             state.error=action.payload;
+        })
+        .addCase(fetchSemanticSearch.pending,(state)=>{
+            state.semanticLoading=true;
+            state.semanticError=null;
+        })
+        .addCase(fetchSemanticSearch.fulfilled,(state,action)=>{
+            state.semanticLoading=false;
+            state.semanticProducts=action.payload;
+        })
+        .addCase(fetchSemanticSearch.rejected,(state,action)=>{
+            state.semanticLoading=false;
+            state.semanticError=action.error.message;
         })
     }
 });

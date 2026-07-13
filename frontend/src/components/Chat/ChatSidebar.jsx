@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { useSelector } from "react-redux";
 import { FiMessageSquare, FiX, FiSend, FiMinimize2 } from "react-icons/fi";
 import ReactMarkdown from "react-markdown";
+import { useNavigate } from "react-router-dom";
 
 const ChatSidebar = () => {
     const [isOpen, setIsOpen] = useState(false);
@@ -13,6 +14,7 @@ const ChatSidebar = () => {
 
     const messagesEndRef = useRef(null);
     const cart = useSelector((state) => state.cart || {});
+    const navigate = useNavigate();
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -67,12 +69,19 @@ const ChatSidebar = () => {
 
                 const chunkText = decoder.decode(value, { stream: true });
                 assistantReply += chunkText;
+                
+                const displayReply = assistantReply.replace("[ACTION:REDIRECT_CHECKOUT]", "");
 
                 setMessages((prev) => {
                     const next = [...prev];
-                    next[next.length - 1].content = assistantReply;
+                    next[next.length - 1].content = displayReply;
                     return next;
                 });
+            }
+
+            if (assistantReply.includes("[ACTION:REDIRECT_CHECKOUT]")) {
+                setIsOpen(false);
+                navigate("/checkout");
             }
 
         } catch (error) {
