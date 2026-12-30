@@ -2,7 +2,7 @@ import React from 'react';
 import { PayPalButtons, PayPalScriptProvider } from '@paypal/react-paypal-js';
 
 
-const PaypalButton = ({ amount, onSuccess, onFailure }) => {
+const PaypalButton = ({ amount, checkoutId, onSuccess, onFailure }) => {
   return (
     <PayPalScriptProvider options={{ "client-id": import.meta.env.VITE_PAYPAL_CLIENT_ID || "test" ,
       currency: "USD"
@@ -17,14 +17,15 @@ const PaypalButton = ({ amount, onSuccess, onFailure }) => {
                   currency_code: "USD",
                   value: Number(amount).toFixed(2),
                 },
+                // Ties this payment to this checkout so the server can check it.
+                custom_id: checkoutId,
               },
             ],
           });
         }}
         onApprove={(data, actions) => {
-          return actions.order.capture().then((details) => {
-            onSuccess(details);
-          });
+          // The server captures the payment, so the browser only passes the order id on.
+          onSuccess(data.orderID);
         }}
         onError={(err)=>{
             console.log(err);

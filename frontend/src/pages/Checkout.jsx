@@ -65,7 +65,6 @@ const Checkout = () => {
             country: shippingAddress.country,
         },
         paymentMethod: "PayPal",
-        totalPrice: total,
     };
 
     // Create checkout session in backend
@@ -75,19 +74,18 @@ const Checkout = () => {
     }
   };
 
-  const handlePaymentSuccess = async (details) => {
-    console.log("Payment Successful", details);
+  const handlePaymentSuccess = async (paypalOrderId) => {
+    console.log("Payment Successful", paypalOrderId);
     
     if (!checkout || !checkout._id) {
         console.error("Checkout session not found.");
         return;
     }
 
-    // 1. Mark as paid
+    // 1. Send the PayPal order id, the server captures the payment itself
     const payResult = await dispatch(payCheckout({ 
         checkoutId: checkout._id, 
-        paymentStatus: "paid", 
-        paymentDetails: details 
+        paypalOrderId: paypalOrderId 
     }));
 
     if (payCheckout.fulfilled.match(payResult)) {
@@ -238,7 +236,12 @@ const Checkout = () => {
             ) : (
               <div className="mt-2">
                 <h3 className="text-lg font-medium mb-4 text-gray-800">Pay with PayPal</h3>
-                <PaypalButton amount={total} onSuccess={handlePaymentSuccess} onFailure={handlePaymentFailure} />
+                <PaypalButton
+                  amount={checkout ? checkout.totalPrice : total}
+                  checkoutId={checkout ? checkout._id : null}
+                  onSuccess={handlePaymentSuccess}
+                  onFailure={handlePaymentFailure}
+                />
               </div>
             )}
           </form>

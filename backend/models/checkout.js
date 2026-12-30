@@ -70,6 +70,11 @@ const checkoutSchema = new mongoose.Schema({
     paymentDetails: {
         type: mongoose.Schema.Types.Mixed
     },
+    paypalOrderId: {
+        type: String,
+        unique: true,
+        sparse: true
+    },
     isFinalized: {
         type: Boolean,
         default: false
