@@ -17,9 +17,9 @@ export const createCheckout = createAsyncThunk(
 // 2. Pay for checkout
 export const payCheckout = createAsyncThunk(
     'checkout/payCheckout',
-    async ({ checkoutId, paymentStatus, paymentDetails }, { rejectWithValue }) => {
+    async ({ checkoutId, paypalOrderId }, { rejectWithValue }) => {
         try {
-            const response = await axiosInstance.put(`/api/checkout/${checkoutId}/pay`, { paymentStatus, paymentDetails });
+            const response = await axiosInstance.put(`/api/checkout/${checkoutId}/pay`, { paypalOrderId });
             return response.data;
         } catch (error) {
             return rejectWithValue(error.response?.data || { message: "Server Error" });
