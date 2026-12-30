@@ -5,6 +5,7 @@ const Product = require("../models/Product");
 const router = express.Router();
 const Order = require("../models/order");
 const { protect } = require("../middleware/authMiddleware");
+const { capturePaypalOrder } = require("../config/paypal");
 
 //@route post /api/checkout
 //@desc create checkout session
@@ -15,16 +16,51 @@ router.post("/", protect, async (req, res) => {
         return res.status(400).json({ message: "Request body is missing. Ensure you are sending JSON." });
     }
 
-    let { checkoutItems, shippingAddress, paymentMethod, totalPrice } = req.body;
+    const { checkoutItems, shippingAddress, paymentMethod } = req.body;
 
     if (!checkoutItems || checkoutItems.length === 0) {
         return res.status(400).json({ message: "Checkout items are required" });
     }
 
     try {
+        // Build the items and the total from the database, never from the browser.
+        const items = [];
+        let totalPrice = 0;
+
+        for (const item of checkoutItems) {
+            const quantity = Number(item.quantity);
+
+            if (!Number.isInteger(quantity) || quantity < 1) {
+                return res.status(400).json({ message: "Quantity must be a whole number of 1 or more" });
+            }
+
+            const product = await Product.findById(item.productId).catch(() => null);
+            if (!product) {
+                return res.status(400).json({ message: "One of the products in your cart no longer exists" });
+            }
+
+            if (!product.images || product.images.length === 0) {
+                return res.status(400).json({ message: `Product has no image: ${product.name}` });
+            }
+
+            items.push({
+                productId: product._id,
+                name: product.name,
+                image: product.images[0],
+                price: product.price,
+                quantity: quantity,
+                size: item.size || "M",
+                color: item.color || "Black",
+            });
+
+            totalPrice += product.price * quantity;
+        }
+
+        totalPrice = Math.round(totalPrice * 100) / 100;
+
         const newCheckout = await Checkout.create({
             user: req.user.id,
-            checkoutItems,
+            checkoutItems: items,
             shippingAddress,
             paymentMethod,
             totalPrice,
@@ -41,26 +77,76 @@ router.post("/", protect, async (req, res) => {
 });
 
 //@route put /api/checkout/:id/pay
-//@desc update checkout to paid
+//@desc capture the PayPal payment on the server and mark the checkout paid
 //@access private
 router.put("/:id/pay", protect, async (req, res) => {
-    const { paymentStatus, paymentDetails } = req.body;
+    const { paypalOrderId } = req.body || {};
+
+    if (!paypalOrderId) {
+        return res.status(400).json({ message: "paypalOrderId is required" });
+    }
+
     try {
         const checkout = await Checkout.findById(req.params.id);
         if (!checkout) {
             return res.status(404).json({ message: "Checkout not found" });
         }
 
-        if (paymentStatus === "paid") {
-            checkout.paymentStatus = paymentStatus;
-            checkout.paymentDetails = paymentDetails;
-            checkout.isPaid = true;
-            checkout.paidAt = Date.now();
-            await checkout.save();
-            res.status(200).json(checkout);
-        } else {
-            return res.status(400).json({ message: "Invalid payment status" });
+        if (checkout.user.toString() !== req.user.id) {
+            return res.status(403).json({ message: "This checkout belongs to another user" });
         }
+
+        // Already paid: give back the checkout and do not charge PayPal twice.
+        if (checkout.isPaid) {
+            return res.status(200).json(checkout);
+        }
+
+        const usedElsewhere = await Checkout.findOne({ paypalOrderId });
+        if (usedElsewhere && usedElsewhere._id.toString() !== checkout._id.toString()) {
+            return res.status(400).json({ message: "This PayPal payment was already used" });
+        }
+
+        // Capture on the server with the server's PayPal credentials.
+        let captured;
+        try {
+            captured = await capturePaypalOrder(paypalOrderId);
+        } catch (error) {
+            console.log("PayPal capture failed:", error.response ? error.response.data : error.message);
+            return res.status(400).json({ message: "PayPal could not capture this payment" });
+        }
+
+        if (!captured || captured.status !== "COMPLETED") {
+            return res.status(400).json({ message: "PayPal has not completed this payment" });
+        }
+
+        const unit = captured.purchase_units && captured.purchase_units[0];
+        const capture = unit && unit.payments && unit.payments.captures && unit.payments.captures[0];
+
+        if (!capture) {
+            return res.status(400).json({ message: "PayPal returned no captured amount" });
+        }
+
+        if (capture.amount.currency_code !== "USD") {
+            return res.status(400).json({ message: "Payment currency must be USD" });
+        }
+
+        const paidAmount = Number(capture.amount.value);
+        if (Math.abs(paidAmount - checkout.totalPrice) > 0.01) {
+            return res.status(400).json({ message: "Paid amount does not match the checkout total" });
+        }
+
+        if (unit.custom_id !== checkout._id.toString()) {
+            return res.status(400).json({ message: "This payment does not belong to this checkout" });
+        }
+
+        checkout.paymentStatus = "paid";
+        checkout.isPaid = true;
+        checkout.paidAt = Date.now();
+        checkout.paypalOrderId = paypalOrderId;
+        checkout.paymentDetails = captured;
+        await checkout.save();
+
+        res.status(200).json(checkout);
     } catch (error) {
         console.log(error);
         res.status(500).json({ message: "Server error", error: error.message });
@@ -75,6 +161,10 @@ router.post("/:id/finalize", protect, async (req, res) => {
         const checkout = await Checkout.findById(req.params.id);
         if (!checkout) {
             return res.status(404).json({ message: "Checkout not found" });
+        }
+
+        if (checkout.user.toString() !== req.user.id) {
+            return res.status(403).json({ message: "This checkout belongs to another user" });
         }
 
         if (checkout.isPaid && !checkout.isFinalized) {
