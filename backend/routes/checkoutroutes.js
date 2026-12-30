@@ -46,7 +46,7 @@ router.post("/", protect, async (req, res) => {
             items.push({
                 productId: product._id,
                 name: product.name,
-                image: product.images[0],
+                image: product.images[0]?.url || product.images[0],
                 price: product.price,
                 quantity: quantity,
                 size: item.size || "M",
