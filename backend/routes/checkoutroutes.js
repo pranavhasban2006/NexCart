@@ -5,7 +5,7 @@ const Product = require("../models/Product");
 const router = express.Router();
 const Order = require("../models/order");
 const { protect } = require("../middleware/authMiddleware");
-const { capturePaypalOrder } = require("../config/paypal");
+const { capturePaypalOrder, fetchPaypalOrder } = require("../config/paypal");
 
 //@route post /api/checkout
 //@desc create checkout session
@@ -135,8 +135,40 @@ router.put("/:id/pay", protect, async (req, res) => {
             return res.status(400).json({ message: "Paid amount does not match the checkout total" });
         }
 
-        if (unit.custom_id !== checkout._id.toString()) {
-            return res.status(400).json({ message: "This payment does not belong to this checkout" });
+        // PayPal does not always return custom_id in the same place: the capture
+        // object normally carries it, and some responses put it on the purchase
+        // unit. Read both, then ask PayPal for the order itself as a last resort.
+        const expectedCheckoutId = checkout._id.toString();
+        let receivedCustomId = unit.custom_id || capture.custom_id || null;
+
+        if (!receivedCustomId) {
+            try {
+                const order = await fetchPaypalOrder(paypalOrderId);
+                const orderUnit = order && order.purchase_units && order.purchase_units[0];
+                receivedCustomId = (orderUnit && orderUnit.custom_id) || null;
+            } catch (error) {
+                console.log("Could not read the PayPal order back:", error.response ? error.response.data : error.message);
+            }
+        }
+
+        // Nothing to compare against: say so, instead of claiming a mismatch.
+        if (!receivedCustomId) {
+            return res.status(400).json({
+                message: "PayPal did not return the checkout id on this payment, so it could not be matched to a checkout. Nothing was marked paid.",
+                reason: "custom_id missing",
+                paypalOrderId,
+                expectedCheckoutId,
+            });
+        }
+
+        if (receivedCustomId !== expectedCheckoutId) {
+            return res.status(400).json({
+                message: "This payment belongs to a different checkout.",
+                reason: "custom_id mismatch",
+                paypalOrderId,
+                receivedCustomId,
+                expectedCheckoutId,
+            });
         }
 
         checkout.paymentStatus = "paid";
