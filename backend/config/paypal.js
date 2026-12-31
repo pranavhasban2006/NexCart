@@ -42,4 +42,22 @@ const capturePaypalOrder = async (paypalOrderId) => {
     return response.data;
 };
 
-module.exports = { capturePaypalOrder };
+// Read a PayPal order back from PayPal. Used only as a fallback when the
+// capture response does not carry the checkout id we stamped on the order.
+const fetchPaypalOrder = async (paypalOrderId) => {
+    const accessToken = await getAccessToken();
+
+    const response = await axios.get(
+        `${getBaseUrl()}/v2/checkout/orders/${paypalOrderId}`,
+        {
+            headers: {
+                Authorization: `Bearer ${accessToken}`,
+                "Content-Type": "application/json",
+            },
+        }
+    );
+
+    return response.data;
+};
+
+module.exports = { capturePaypalOrder, fetchPaypalOrder };
