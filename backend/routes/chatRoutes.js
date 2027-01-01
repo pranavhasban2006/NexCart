@@ -2,15 +2,13 @@ const express = require('express');
 const router = express.Router();
 const { GoogleGenAI } = require('@google/genai');
 const Product = require('../models/Product');
+const { embedText } = require('../utils/embeddings');
 
-// The product vectors already in Mongo are 3072-float arrays from
-// gemini-embedding-2. The query has to be embedded by the same model, to the
-// same width, or the cosine comparison is meaningless: gemini-embedding-001
-// also returns 3072 values but in a different space (a product's own name
-// scores 0.008 against its stored vector with -001, and 0.72-0.83 with -002).
-// gemini-embedding-2 ignores taskType, so no task type is sent.
-const EMBEDDING_MODEL = 'gemini-embedding-2';
-const EMBEDDING_DIMENSIONS = 3072;
+// The query is embedded by utils/embeddings.js, the same model and width the
+// product vectors were written with: gemini-embedding-001 also returns 3072
+// values but in a different space (a product's own name scores 0.008 against
+// its stored vector with -001, and 0.72 with -002), so the model choice lives
+// there, in one place, for the query and the catalogue alike.
 const RETRIEVAL_TOP_K = 5;
 const FALLBACK_CATALOG_SIZE = 20;
 
@@ -47,21 +45,9 @@ function formatCatalog(products) {
 // products is ~120 MB). Past that point the same query should go to a vector
 // index (Atlas Vector Search, pgvector) and only the candidates get scored.
 async function retrieveTopProducts(ai, queryText) {
-    const embeddingResponse = await ai.models.embedContent({
-        model: EMBEDDING_MODEL,
-        contents: queryText,
-        config: {
-            outputDimensionality: EMBEDDING_DIMENSIONS
-        }
-    });
-
-    const queryEmbedding = embeddingResponse.embeddings && embeddingResponse.embeddings[0];
-    const queryVector = queryEmbedding ? queryEmbedding.values : null;
-    if (!queryVector || queryVector.length !== EMBEDDING_DIMENSIONS) {
-        throw new Error(
-            `Unexpected query embedding: got ${queryVector ? queryVector.length : 'none'} values, expected ${EMBEDDING_DIMENSIONS}`
-        );
-    }
+    // Same model, width and call as the one products are embedded with, from
+    // utils/embeddings.js, so the query and the catalogue cannot drift apart.
+    const queryVector = await embedText(queryText);
 
     // embedding is select:false on the schema, so it has to be asked for by name.
     const products = await Product.find({ isPublished: true }).select('name price category embedding');
