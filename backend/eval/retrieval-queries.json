@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "description": "Hand-written retrieval eval for the NexCart chat search. Each query is phrased the way a customer would type it, not like a product name. 'expected' lists every product a person would accept as a correct answer for that query, by exact product name, and the eval passes if any of them is in the top K results. The set was written and the expected answers fixed before the first run; queries were not added or removed afterwards to move the number.",
+  "topK": 3,
+  "queries": [
+    {
+      "id": "winter-layering",
+      "kind": "use-case",
+      "query": "something warm to wear under a jacket on a winter trip",
+      "expected": ["Long-Sleeve Thermal Tee", "Ribbed Long-Sleeve Top"]
+    },
+    {
+      "id": "office-interview-women",
+      "kind": "use-case",
+      "query": "what should I wear to an office job interview, I'm a woman",
+      "expected": ["Classic Pleated Trousers", "Classic Button-Up Shirt", "Wide-Leg Trousers"]
+    },
+    {
+      "id": "gym-workout",
+      "kind": "use-case",
+      "query": "pants I can wear to the gym for a workout",
+      "expected": ["Stretch Leggings", "Track Pants", "Slim Fit Joggers"]
+    },
+    {
+      "id": "cheap-plain-tee",
+      "kind": "price",
+      "query": "a cheap plain t-shirt for everyday wear",
+      "expected": ["V-Neck Classic T-Shirt", "Casual T-Shirt"]
+    },
+    {
+      "id": "beach-vacation",
+      "kind": "use-case",
+      "query": "outfit for a beach vacation",
+      "expected": ["Printed Resort Shirt", "Flared Palazzo Pants", "Stretch Denim Shorts", "Boho Floral Blouse"]
+    },
+    {
+      "id": "high-waist-jeans",
+      "kind": "attribute",
+      "query": "high waisted jeans",
+      "expected": ["High-Waist Skinny Jeans"]
+    },
+    {
+      "id": "wide-leg-work",
+      "kind": "attribute",
+      "query": "wide leg trousers I can wear to work",
+      "expected": ["Wide-Leg Trousers"]
+    },
+    {
+      "id": "cozy-at-home",
+      "kind": "use-case",
+      "query": "something cozy to wear at home on a lazy weekend",
+      "expected": ["Relaxed Fit Sweatpants", "Tapered Sweatpants", "High-Rise Joggers", "Slim Fit Joggers"]
+    },
+    {
+      "id": "linen-hot-weather",
+      "kind": "material",
+      "query": "linen pants for hot weather",
+      "expected": ["Flared Palazzo Pants"]
+    },
+    {
+      "id": "denim-shirt-men",
+      "kind": "material",
+      "query": "denim shirt for men",
+      "expected": ["Casual Denim Shirt"]
+    },
+    {
+      "id": "easy-iron-office",
+      "kind": "attribute",
+      "query": "an office shirt that does not need ironing",
+      "expected": ["Slim-Fit Easy-Iron Shirt"]
+    },
+    {
+      "id": "streetwear-oversized",
+      "kind": "style",
+      "query": "oversized graphic tee for a streetwear look",
+      "expected": ["Oversized Graphic T-Shirt", "Graphic Print Tee"]
+    },
+    {
+      "id": "formal-trousers-men",
+      "kind": "category",
+      "query": "formal trousers for men",
+      "expected": ["Formal Dress Pants", "Slim Fit Trousers"]
+    },
+    {
+      "id": "cargo-pockets",
+      "kind": "attribute",
+      "query": "cargo pants with lots of pockets",
+      "expected": ["Cargo Pants", "Cargo Joggers"]
+    },
+    {
+      "id": "pleated-midi-skirt",
+      "kind": "category",
+      "query": "a pleated midi skirt",
+      "expected": ["Pleated Midi Skirt"]
+    },
+    {
+      "id": "boho-blouse",
+      "kind": "style",
+      "query": "a flowy boho blouse with a floral print",
+      "expected": ["Boho Floral Blouse"]
+    },
+    {
+      "id": "evening-party-women",
+      "kind": "use-case",
+      "query": "something to wear to an evening party, I'm a woman",
+      "expected": ["Off-Shoulder Top", "V-Neck Wrap Top", "Lace-Trimmed Cami Top"]
+    },
+    {
+      "id": "running-pants-men",
+      "kind": "use-case",
+      "query": "running pants for men",
+      "expected": ["Track Pants", "Slim Fit Joggers"]
+    },
+    {
+      "id": "polo-collar",
+      "kind": "category",
+      "query": "a polo t-shirt with a collar",
+      "expected": ["Polo T-Shirt with Ribbed Collar"]
+    },
+    {
+      "id": "henley-attribute",
+      "kind": "attribute",
+      "query": "long sleeve top with buttons at the neck and ribbed cuffs",
+      "expected": ["Regular-Fit Henley Shirt"]
+    },
+    {
+      "id": "warm-under-30",
+      "kind": "price",
+      "query": "a warm winter top under $30",
+      "expected": ["Long-Sleeve Thermal Tee"]
+    },
+    {
+      "id": "smart-casual-date-men",
+      "kind": "use-case",
+      "query": "smart casual outfit for a first date, I'm a guy",
+      "expected": ["Classic Oxford Button-Down Shirt", "Chino Pants", "Slim-Fit Stretch Shirt", "Slim Fit Trousers"]
+    },
+    {
+      "id": "white-button-up-women",
+      "kind": "colour",
+      "query": "white button up shirt for women",
+      "expected": ["Classic Button-Up Shirt"]
+    },
+    {
+      "id": "sweatpants-lounge",
+      "kind": "category",
+      "query": "sweatpants for lounging",
+      "expected": ["Relaxed Fit Sweatpants", "Tapered Sweatpants"]
+    },
+    {
+      "id": "cropped-top",
+      "kind": "attribute",
+      "query": "a cropped top to wear with high waisted jeans",
+      "expected": ["Knitted Cropped Top"]
+    },
+    {
+      "id": "shorts-summer",
+      "kind": "category",
+      "query": "shorts for summer",
+      "expected": ["Stretch Denim Shorts", "Paperbag Waist Shorts"]
+    },
+    {
+      "id": "wedding-guest-women",
+      "kind": "use-case",
+      "query": "what to wear to a wedding as a guest, I'm a woman",
+      "expected": ["V-Neck Wrap Top", "Off-Shoulder Top", "Pleated Midi Skirt", "Wide-Leg Trousers"]
+    },
+    {
+      "id": "sporty-stripes",
+      "kind": "attribute",
+      "query": "sporty pants with side stripes",
+      "expected": ["Track Pants"]
+    },
+    {
+      "id": "women-formal-pants",
+      "kind": "category",
+      "query": "formal pants for a woman",
+      "expected": ["Classic Pleated Trousers", "Wide-Leg Trousers"]
+    },
+    {
+      "id": "chinos-office",
+      "kind": "category",
+      "query": "chinos for the office",
+      "expected": ["Chino Pants", "Slim Fit Trousers"]
+    }
+  ]
+}
