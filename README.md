@@ -75,6 +75,29 @@ The default admin account (after seeding) is:
 
 ---
 
+## 🔍 Retrieval Eval
+
+The chat finds products by embedding the shopper's message with `gemini-embedding-2` and ranking every published product by cosine similarity (`backend/routes/chatRoutes.js`). Whether that ranking actually finds the right product is measured here instead of claimed.
+
+**Measured 1 Jan 2027 against the live backend, 40 products in the catalogue: top-3 retrieval accuracy 100% (39/39 queries), top-1 accuracy 94.9% (37/39).**
+
+- 39 hand-written queries in `backend/eval/`, phrased the way a shopper types them rather than like product names. Each query lists every product a person would accept as an answer, and passes when any of them lands in the top 3. The expected answers were fixed before the first run; nothing was added or removed afterwards to move the number.
+- `retrieval-queries.json` holds the 30 core queries: 30/30 in the top 3, 30/30 at rank 1. `retrieval-queries-hard.json` holds 9 harder ones, written after the core set was measured and kept separate from it, where the query words barely overlap the product text or the query carries a constraint the embedding cannot see: 9/9 in the top 3, 7/9 at rank 1.
+- Read the 100% with the size in mind. A random top 3 out of 40 clearly different garments lands on an acceptable answer for roughly one query in six, so the ranking is doing real work, but a small catalogue is the easy case. This is a regression test, not a benchmark on a real store's catalogue.
+- Known gap: the embedded text is name, category and description only (`backend/utils/embeddings.js`), so price, colour, size and stock are invisible to the ranking. "gym clothes for a woman under $30" put the $40 High-Rise Joggers first and only passed because the $25 Stretch Leggings came second. A budget has to be applied as a filter after retrieval, not hoped for from the embedding.
+
+Rerun it after changing the embedding model, the embedded fields or the catalogue:
+
+```bash
+cd backend
+node scripts/evalRetrieval.js --api https://nexcart-backend-xkfr.onrender.com
+node scripts/evalRetrieval.js --api https://nexcart-backend-xkfr.onrender.com --file eval/retrieval-queries-hard.json
+```
+
+It asks the live chat one query at a time and reads the product cards it returns, so it measures the retrieval the customer actually gets. It prints one line per query, the accuracy, a breakdown by query type, and exits non-zero if a query could not be asked: it refuses to score the chat's unranked fallback catalogue as if it were a retrieval result. No keys needed, only a running server.
+
+---
+
 ## ⚖️ License
 This project is licensed under the MIT License.
 
