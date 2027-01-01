@@ -1,7 +1,57 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useSelector } from "react-redux";
-import { FiMessageSquare, FiX, FiSend, FiMinimize2 } from "react-icons/fi";
+import { Link } from "react-router-dom";
+import { FiMessageSquare, FiX, FiSend } from "react-icons/fi";
 import ReactMarkdown from "react-markdown";
+
+// The chat reply arrives as newline-delimited JSON: one event per line, streamed.
+//   {"type":"text","text":"..."}      a piece of the answer
+//   {"type":"products","products":[]} the products the answer is talking about
+//   {"type":"error","message":"..."}  generation broke part way through
+// Anything that does not parse as an event is treated as plain text, so an older
+// server (or a proxy that mangles the body) still shows its answer.
+const parseChatEvent = (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return null;
+    try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed && typeof parsed === "object" && typeof parsed.type === "string") {
+            return parsed;
+        }
+    } catch {
+        // fall through to plain text
+    }
+    return { type: "text", text: line };
+};
+
+const ProductCard = ({ product, onOpen }) => (
+    <Link
+        to={`/product/${product._id}`}
+        onClick={onOpen}
+        className="w-32 shrink-0 bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow overflow-hidden block"
+    >
+        <div className="w-full h-24 bg-gray-100 overflow-hidden">
+            {product.image ? (
+                <img
+                    src={product.image}
+                    alt={product.name}
+                    loading="lazy"
+                    className="w-full h-full object-cover"
+                />
+            ) : (
+                <div className="w-full h-full flex items-center justify-center text-[10px] text-gray-400">
+                    No image
+                </div>
+            )}
+        </div>
+        <div className="p-2">
+            <p className="text-[11px] font-medium text-gray-900 leading-snug line-clamp-2">{product.name}</p>
+            <p className="text-[11px] font-bold text-[#A38EAD] mt-1">
+                $ {Number(product.price || 0).toFixed(2)}
+            </p>
+        </div>
+    </Link>
+);
 
 const ChatSidebar = () => {
     const [isOpen, setIsOpen] = useState(false);
@@ -37,51 +87,96 @@ const ChatSidebar = () => {
         setInputText("");
         setIsLoading(true);
 
+        let assistantReply = "";
+        let assistantProducts = [];
+
+        const updateAssistantMessage = (extra = {}) => {
+            setMessages((prev) => {
+                const next = [...prev];
+                const last = next[next.length - 1];
+                if (!last || last.role !== "assistant") return next;
+                next[next.length - 1] = {
+                    ...last,
+                    content: assistantReply,
+                    products: assistantProducts,
+                    ...extra
+                };
+                return next;
+            });
+        };
+
+        const handleEvent = (event) => {
+            if (!event) return;
+            if (event.type === "text" && typeof event.text === "string") {
+                assistantReply += event.text;
+                updateAssistantMessage();
+            } else if (event.type === "products" && Array.isArray(event.products)) {
+                assistantProducts = event.products;
+                updateAssistantMessage();
+            } else if (event.type === "error") {
+                console.error("Chat stream error:", event.message);
+                updateAssistantMessage({ streamError: event.message || "The answer stopped early." });
+            }
+        };
+
         try {
             const apiBaseURL = import.meta.env.DEV ? "http://localhost:9000" : (import.meta.env.VITE_API_URL || "");
-            
+
             const response = await fetch(`${apiBaseURL}/api/chat`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ 
+                body: JSON.stringify({
                     messages: newMessages,
                     cart: cart
-                 })
+                })
             });
 
             if (!response.ok) {
                 throw new Error("Network error from chat API");
             }
 
-            // Stream integration
+            setMessages((prev) => [...prev, { role: "assistant", content: "", products: [] }]);
+            setIsLoading(false); // streaming starts
+
             const reader = response.body.getReader();
             const decoder = new TextDecoder("utf-8");
-            let assistantReply = "";
-
-            setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
-            setIsLoading(false); // streaming starts
+            let buffer = "";
 
             while (true) {
                 const { value, done } = await reader.read();
                 if (done) break;
 
-                const chunkText = decoder.decode(value, { stream: true });
-                assistantReply += chunkText;
-
-                setMessages((prev) => {
-                    const next = [...prev];
-                    next[next.length - 1].content = assistantReply;
-                    return next;
-                });
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split("\n");
+                // The last piece has no newline yet, so it may be half an event.
+                buffer = lines.pop();
+                lines.forEach((line) => handleEvent(parseChatEvent(line)));
             }
 
+            buffer += decoder.decode();
+            if (buffer.trim()) {
+                handleEvent(parseChatEvent(buffer));
+            }
+
+            // A reply with no text and no products is a dead stream, not an answer.
+            if (!assistantReply.trim() && assistantProducts.length === 0) {
+                updateAssistantMessage({
+                    content: "I didn't get an answer back. Please try again.",
+                    streamError: null
+                });
+            }
         } catch (error) {
             console.error("Failed to send message:", error);
             setIsLoading(false);
-            setMessages((prev) => [
-                ...prev,
-                { role: "assistant", content: "Oops! Something went wrong connecting to the AI. Please try again." }
-            ]);
+            if (assistantReply.trim()) {
+                // Keep the words that did arrive, and say the rest is missing.
+                updateAssistantMessage({ streamError: "The connection dropped before the answer finished." });
+            } else {
+                setMessages((prev) => [
+                    ...prev,
+                    { role: "assistant", content: "Oops! Something went wrong connecting to the AI. Please try again." }
+                ]);
+            }
         }
     };
 
@@ -131,7 +226,7 @@ const ChatSidebar = () => {
                 {messages.map((msg, index) => (
                     <div
                         key={index}
-                        className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                        className={`flex flex-col gap-2 ${msg.role === "user" ? "items-end" : "items-start"}`}
                     >
                         <div
                             className={`max-w-[85%] rounded-2xl px-4 py-3 shadow-sm ${
@@ -150,6 +245,24 @@ const ChatSidebar = () => {
                                 <p className="text-[15px] leading-relaxed">{msg.content}</p>
                             )}
                         </div>
+
+                        {msg.role === "assistant" && msg.products && msg.products.length > 0 && (
+                            <div className="w-full">
+                                <div className="flex gap-3 overflow-x-auto pb-1 -mx-1 px-1 hide-scrollbar">
+                                    {msg.products.map((product) => (
+                                        <ProductCard
+                                            key={product._id}
+                                            product={product}
+                                            onOpen={() => setIsOpen(false)}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {msg.role === "assistant" && msg.streamError && (
+                            <p className="text-[11px] text-red-500 px-1">{msg.streamError}</p>
+                        )}
                     </div>
                 ))}
 
@@ -208,7 +321,7 @@ const ChatSidebar = () => {
                     </button>
                 </form>
             </div>
-            
+
         </div>
     );
 };

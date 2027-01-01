@@ -12,6 +12,10 @@ const { embedText } = require('../utils/embeddings');
 const RETRIEVAL_TOP_K = 5;
 const FALLBACK_CATALOG_SIZE = 20;
 
+// Everything the reply needs from a product, embedding included, so the
+// ranking can happen in this process.
+const RETRIEVAL_FIELDS = 'name price category images embedding';
+
 function cosineSimilarity(a, b) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || a.length === 0) {
         return null;
@@ -34,6 +38,21 @@ function formatCatalog(products) {
     return products.map(p => `- ${p.name} (${p.category}): $${p.price}`).join('\n');
 }
 
+// The subset of a product the chat draws a card from. Deliberately small: the
+// browser gets an id to link with, a name, a price and one image, and nothing
+// else from the document (no embedding, no description, no stock fields).
+function toCardProduct(product) {
+    const images = Array.isArray(product.images) ? product.images : [];
+    const firstImage = images.length > 0 ? images[0] : null;
+    return {
+        _id: String(product._id),
+        name: product.name,
+        price: product.price,
+        image: firstImage && firstImage.url ? firstImage.url : '',
+        category: product.category || ''
+    };
+}
+
 // Rank every published product against the user's message by cosine similarity.
 //
 // Brute force over the whole catalogue is deliberate at this size: 40 products
@@ -50,7 +69,7 @@ async function retrieveTopProducts(ai, queryText) {
     const queryVector = await embedText(queryText);
 
     // embedding is select:false on the schema, so it has to be asked for by name.
-    const products = await Product.find({ isPublished: true }).select('name price category embedding');
+    const products = await Product.find({ isPublished: true }).select(RETRIEVAL_FIELDS);
 
     const scored = [];
     const withoutEmbedding = [];
@@ -78,6 +97,18 @@ async function retrieveTopProducts(ai, queryText) {
     }
 
     return ranked;
+}
+
+// The reply is newline-delimited JSON, one event per line, over the same
+// streamed response the plain text used to arrive on:
+//   {"type":"text","text":"..."}      once per generated chunk
+//   {"type":"products","products":[]} once, after the text
+//   {"type":"error","message":"..."}  only if generation broke mid-answer
+// The browser can parse it as it arrives, so the answer still types out, and a
+// client that only knows the old plain-text reply still shows the words.
+function sendEvent(res, event) {
+    if (res.writableEnded) return;
+    res.write(`${JSON.stringify(event)}\n`);
 }
 
 router.post('/', async (req, res) => {
@@ -108,7 +139,7 @@ router.post('/', async (req, res) => {
             console.error('Chat retrieval failed, falling back to unranked catalogue:', retrievalError);
             latestProducts = await Product.find({ isPublished: true })
                 .limit(FALLBACK_CATALOG_SIZE)
-                .select('name price category');
+                .select('name price category images');
         }
 
         const catalogContext = formatCatalog(latestProducts);
@@ -131,7 +162,7 @@ ${cartContext}
 ${catalogContext ? catalogContext : 'No products loaded.'}
 
 All prices are in US dollars. If the user gives a budget in another currency, say which currency you are comparing in.
-Only recommend products from the list above. If none of them fit what the user asked for, say so instead of suggesting something unrelated.
+Only recommend products from the list above. If none of them fit what the user asked for, say so instead of suggesting unrelated items.
 
 Respond in a concise, friendly, and helpful tone. Format responses with markdown for readability.`;
 
@@ -149,19 +180,41 @@ Respond in a concise, friendly, and helpful tone. Format responses with markdown
             }
         });
 
-        // Use text stream
-        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-        res.setHeader('Transfer-Encoding', 'chunked');
-
-        for await (const chunk of responseStream) {
-            if (chunk.text) {
-                res.write(chunk.text);
-            }
+        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        // Render and any proxy in front of it must not buffer this, or the
+        // answer arrives in one lump instead of typing out.
+        res.setHeader('X-Accel-Buffering', 'no');
+        if (typeof res.flushHeaders === 'function') {
+            res.flushHeaders();
         }
+
+        try {
+            for await (const chunk of responseStream) {
+                if (chunk.text) {
+                    sendEvent(res, { type: 'text', text: chunk.text });
+                }
+            }
+        } catch (streamError) {
+            // Headers are already out, so a status code can no longer say this.
+            // The browser keeps the text it already has and shows a short note.
+            console.error('Chat stream failed mid-answer:', streamError);
+            sendEvent(res, { type: 'error', message: 'The answer stopped early.' });
+        }
+
+        // The cards ride on the same stream, after the text, so the answer
+        // types out first and the products land underneath it.
+        sendEvent(res, { type: 'products', products: latestProducts.map(toCardProduct) });
         res.end();
 
     } catch (error) {
         console.error("Chat API Error:", error);
+        if (res.headersSent) {
+            // Nothing left but to close the stream we already started.
+            sendEvent(res, { type: 'error', message: 'The answer stopped early.' });
+            res.end();
+            return;
+        }
         res.status(500).json({ message: "Failed to communicate with AI." });
     }
 });
