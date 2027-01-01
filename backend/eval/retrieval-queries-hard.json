@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "description": "A deliberately harder companion to retrieval-queries.json: the same kind of customer question, but where the words in the query barely overlap the product text, or the query carries a constraint the embedding cannot see (price, colour, a negation). Written after the core set was measured and kept separate from it, so the core score is not affected by these results. Expect a lower number here: it is the honest picture of where this retrieval stops working.",
+  "topK": 3,
+  "queries": [
+    {
+      "id": "cheapest-in-store",
+      "kind": "price",
+      "query": "what's the cheapest thing in the store",
+      "expected": ["V-Neck Classic T-Shirt"]
+    },
+    {
+      "id": "black-trousers-women",
+      "kind": "colour",
+      "query": "a black pair of trousers for women",
+      "expected": ["Classic Pleated Trousers", "Wide-Leg Trousers", "Culottes"]
+    },
+    {
+      "id": "plain-tee-not-graphic",
+      "kind": "negation",
+      "query": "a plain t-shirt, not a graphic one",
+      "expected": ["V-Neck Classic T-Shirt", "Casual T-Shirt"]
+    },
+    {
+      "id": "gym-woman-under-30",
+      "kind": "price",
+      "query": "gym clothes for a woman under $30",
+      "expected": ["Stretch Leggings"]
+    },
+    {
+      "id": "ladakh-december",
+      "kind": "place",
+      "query": "warm layers for a trip to Ladakh in December",
+      "expected": ["Long-Sleeve Thermal Tee", "Ribbed Long-Sleeve Top"]
+    },
+    {
+      "id": "wedding-next-month-men",
+      "kind": "occasion",
+      "query": "I'm going to a wedding next month, I'm a guy",
+      "expected": ["Classic Oxford Button-Down Shirt", "Formal Dress Pants", "Slim Fit Trousers", "Chino Pants"]
+    },
+    {
+      "id": "office-women-no-jeans",
+      "kind": "negation",
+      "query": "office wear for a woman, no jeans",
+      "expected": ["Classic Pleated Trousers", "Wide-Leg Trousers", "Classic Button-Up Shirt"]
+    },
+    {
+      "id": "beach-not-shorts",
+      "kind": "negation",
+      "query": "something to wear to the beach that isn't shorts",
+      "expected": ["Flared Palazzo Pants", "Printed Resort Shirt", "Boho Floral Blouse"]
+    },
+    {
+      "id": "cotton-trousers-men-not-jeans",
+      "kind": "negation",
+      "query": "cotton trousers for men that are not jeans",
+      "expected": ["Chino Pants", "Cargo Pants", "Formal Dress Pants", "Slim Fit Trousers"]
+    }
+  ]
+}
