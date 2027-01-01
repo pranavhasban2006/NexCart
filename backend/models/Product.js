@@ -123,6 +123,13 @@ const productSchema=new mongoose.Schema({
         type:Number,
         required:true
     },
+    // 3072-float vector from gemini-embedding-001, written by the catalogue
+    // embedding script. select:false keeps it out of every query and JSON
+    // response unless a caller asks for it explicitly (the chat route does).
+    embedding:{
+        type:[Number],
+        select:false
+    },
 
     
     
