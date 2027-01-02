@@ -3,6 +3,7 @@ const router = express.Router();
 const multer = require("multer");
 const cloudinary = require("../config/cloudinary");
 const streamifier = require("streamifier");
+const { protect, admin } = require("../middleware/authMiddleware");
 
 // Cloudinary configuration
 console.log("Cloudinary Config - Cloud Name:", process.env.CLOUDINARY_CLOUD_NAME);
@@ -21,7 +22,7 @@ const upload = multer({ storage });
 // @desc Upload image to cloudinary
 // @route POST /api/upload
 // @access Private
-router.post("/", upload.single("image"), async (req, res) => {
+router.post("/", protect, admin, upload.single("image"), async (req, res) => {
     try {
         if (!req.file) {
             return res.status(400).json({ message: "No file uploaded" });
