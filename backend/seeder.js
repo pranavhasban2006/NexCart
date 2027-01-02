@@ -17,11 +17,24 @@ const seedData=async()=>{
         await User.deleteMany();
         await Cart.deleteMany();
         
+        // Admin credentials come from the environment, never from source.
+        const adminEmail = process.env.ADMIN_EMAIL;
+        const adminPassword = process.env.ADMIN_PASSWORD;
+
+        if (!adminEmail || !adminPassword) {
+            console.error("Set ADMIN_EMAIL and ADMIN_PASSWORD in backend/.env before running the seeder.");
+            process.exit(1);
+        }
+        if (adminPassword.length < 8) {
+            console.error("ADMIN_PASSWORD must be at least 8 characters.");
+            process.exit(1);
+        }
+
         // Use new User() and save() to trigger the password hashing middleware
         const adminUser = new User({
             name: "Admin",
-            email: "admin@example.com",
-            password: "password",
+            email: adminEmail,
+            password: adminPassword,
             role: "admin"
         });
         await adminUser.save();
