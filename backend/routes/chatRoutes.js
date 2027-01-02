@@ -3,6 +3,7 @@ const router = express.Router();
 const { GoogleGenAI } = require('@google/genai');
 const Product = require('../models/Product');
 const { embedText } = require('../utils/embeddings');
+const { selectTopProducts, filterNote } = require('../utils/retrieval');
 
 // The query is embedded by utils/embeddings.js, the same model and width the
 // product vectors were written with: gemini-embedding-001 also returns 3072
@@ -15,24 +16,6 @@ const FALLBACK_CATALOG_SIZE = 20;
 // Everything the reply needs from a product, embedding included, so the
 // ranking can happen in this process.
 const RETRIEVAL_FIELDS = 'name price category images embedding';
-
-function cosineSimilarity(a, b) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || a.length === 0) {
-        return null;
-    }
-    let dot = 0;
-    let normA = 0;
-    let normB = 0;
-    for (let i = 0; i < a.length; i++) {
-        dot += a[i] * b[i];
-        normA += a[i] * a[i];
-        normB += b[i] * b[i];
-    }
-    if (normA === 0 || normB === 0) {
-        return null;
-    }
-    return dot / (Math.sqrt(normA) * Math.sqrt(normB));
-}
 
 function formatCatalog(products) {
     return products.map(p => `- ${p.name} (${p.category}): $${p.price}`).join('\n');
@@ -53,7 +36,10 @@ function toCardProduct(product) {
     };
 }
 
-// Rank every published product against the user's message by cosine similarity.
+// Rank every published product against the user's message, then apply the
+// constraints the message states (a budget, a colour, a gender) as a filter
+// over that ranking. The ranking itself lives in utils/retrieval.js so it can
+// be tested without a database.
 //
 // Brute force over the whole catalogue is deliberate at this size: 40 products
 // is about 120k float multiply-adds per request, which is well under a
@@ -63,7 +49,7 @@ function toCardProduct(product) {
 // vectors in memory gets awkward (3072 floats is ~12 KB per product, so 10,000
 // products is ~120 MB). Past that point the same query should go to a vector
 // index (Atlas Vector Search, pgvector) and only the candidates get scored.
-async function retrieveTopProducts(ai, queryText) {
+async function retrieveProducts(queryText) {
     // Same model, width and call as the one products are embedded with, from
     // utils/embeddings.js, so the query and the catalogue cannot drift apart.
     const queryVector = await embedText(queryText);
@@ -71,32 +57,18 @@ async function retrieveTopProducts(ai, queryText) {
     // embedding is select:false on the schema, so it has to be asked for by name.
     const products = await Product.find({ isPublished: true }).select(RETRIEVAL_FIELDS);
 
-    const scored = [];
-    const withoutEmbedding = [];
-    for (const product of products) {
-        const score = cosineSimilarity(queryVector, product.embedding);
-        if (score === null) {
-            withoutEmbedding.push(product);
-        } else {
-            scored.push({ product, score });
-        }
-    }
+    const selection = selectTopProducts({
+        products,
+        queryVector,
+        queryText,
+        topK: RETRIEVAL_TOP_K
+    });
 
-    if (scored.length === 0) {
+    if (selection.products.length === 0) {
         throw new Error('No published product has a usable embedding');
     }
 
-    scored.sort((a, b) => b.score - a.score);
-    const ranked = scored.slice(0, RETRIEVAL_TOP_K).map(entry => entry.product);
-
-    // A product added without an embedding should still be reachable, so it
-    // fills the remaining slots instead of silently disappearing.
-    for (const product of withoutEmbedding) {
-        if (ranked.length >= RETRIEVAL_TOP_K) break;
-        ranked.push(product);
-    }
-
-    return ranked;
+    return selection;
 }
 
 // The reply is newline-delimited JSON, one event per line, over the same
@@ -130,11 +102,13 @@ router.post('/', async (req, res) => {
         // the embedding path fails (bad key, quota, model retired, no vectors),
         // fall back to the old unranked catalogue instead of breaking the chat.
         let latestProducts;
+        let selection = null;
         try {
             if (!lastUserMessage) {
                 throw new Error('No user message to embed');
             }
-            latestProducts = await retrieveTopProducts(ai, lastUserMessage.content);
+            selection = await retrieveProducts(lastUserMessage.content);
+            latestProducts = selection.products;
         } catch (retrievalError) {
             console.error('Chat retrieval failed, falling back to unranked catalogue:', retrievalError);
             latestProducts = await Product.find({ isPublished: true })
@@ -143,6 +117,11 @@ router.post('/', async (req, res) => {
         }
 
         const catalogContext = formatCatalog(latestProducts);
+
+        // What the shopper asked for that the embedding cannot see (a budget, a
+        // colour, a gender). The answer is told which of the products below
+        // actually meet it, so it can recommend those and say so about the rest.
+        const constraintNote = selection ? filterNote(selection) : '';
 
         // Format Cart context
         let cartContext = 'Cart is currently empty.';
@@ -160,6 +139,7 @@ ${cartContext}
 
 ### Products most relevant to the user's message
 ${catalogContext ? catalogContext : 'No products loaded.'}
+${constraintNote ? `\n### What the shopper asked for\n${constraintNote}\n` : ''}
 
 All prices are in US dollars. If the user gives a budget in another currency, say which currency you are comparing in.
 Only recommend products from the list above. If none of them fit what the user asked for, say so instead of suggesting unrelated items.
