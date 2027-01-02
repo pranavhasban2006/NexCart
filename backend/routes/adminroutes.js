@@ -11,7 +11,7 @@ const { protect, admin } = auth;
 //@access Private/admin
 router.get("/users", protect, admin, async (req, res) => {
     try {
-        const users = await User.find({});
+        const users = await User.find({}).select("-password");
         res.json(users);
     } catch (error) {
         console.log(error);
@@ -78,7 +78,12 @@ router.put("/users", protect, admin, async (req, res) => {
         user.password = password || user.password;
         user.role = role || user.role;
         const updatedUser = await user.save();
-        res.json(updatedUser);
+        res.json({
+            id: updatedUser._id,
+            name: updatedUser.name,
+            email: updatedUser.email,
+            role: updatedUser.role
+        });
     } catch (error) {
         console.log(error);
         res.status(500).json({ message: "Server error", error: error.message });
