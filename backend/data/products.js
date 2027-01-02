@@ -1325,7 +1325,7 @@ const products = [
   {
     "name": "Slim-Fit Stretch Shirt",
     "description": "A versatile slim-fit shirt perfect for business or evening events. Designed with a fitted silhouette, the added stretch provides maximum comfort throughout the day. Features a crisp turn-down collar, button placket, and adjustable cuffs.",
-    "price": 0,
+    "price": 29.99,
     "discountPrice": 24.99,
     "countInStock": 35,
     "sku": "SLIM-SH-002",
