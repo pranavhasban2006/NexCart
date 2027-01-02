@@ -60,9 +60,9 @@ Start both the backend and frontend development servers:
 ---
 
 ## 🛡️ Admin Access
-The default admin account (after seeding) is:
-- **Email**: `admin@example.com`
-- **Password**: `password`
+The admin account is created by the seeder from environment variables, not from source:
+- Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `backend/.env` before running `npm run seed`.
+- The seeder exits with an error if either is missing, so no default credentials are ever published in this repo.
 
 ---
 
