@@ -86,13 +86,14 @@ The admin account is created by the seeder from environment variables, not from 
 
 The chat finds products by embedding the shopper's message with `gemini-embedding-2` and ranking every published product by cosine similarity (`backend/routes/chatRoutes.js`). Whether that ranking actually finds the right product is measured here instead of claimed.
 
-**Measured 2 Jan 2027 against the live backend, 40 products in the catalogue: top-3 retrieval accuracy 100% (39/39 queries), top-1 accuracy 97.4% (38/39).**
+**Measured 2 Jan 2027 against the live backend, 40 products in the catalogue: top-3 retrieval accuracy 100% (39/39 queries), top-1 accuracy 100% (39/39).**
 
 - 39 hand-written queries in `backend/eval/`, phrased the way a shopper types them rather than like product names. Each query lists every product a person would accept as an answer, and passes when any of them lands in the top 3. The expected answers were fixed before the first run; nothing was added or removed afterwards to move the number.
-- `retrieval-queries.json` holds the 30 core queries: 30/30 in the top 3, 30/30 at rank 1. `retrieval-queries-hard.json` holds 9 harder ones, written after the core set was measured and kept separate from it, where the query words barely overlap the product text or the query carries a constraint the embedding cannot see: 9/9 in the top 3, 8/9 at rank 1.
+- `retrieval-queries.json` holds the 30 core queries: 30/30 in the top 3, 30/30 at rank 1. `retrieval-queries-hard.json` holds 9 harder ones, written after the core set was measured and kept separate from it, where the query words barely overlap the product text or the query carries a constraint the embedding cannot see: 9/9 in the top 3, 9/9 at rank 1.
 - Read the 100% with the size in mind. A random top 3 out of 40 clearly different garments lands on an acceptable answer for roughly one query in six, so the ranking is doing real work, but a small catalogue is the easy case. This is a regression test, not a benchmark on a real store's catalogue.
-- The embedding still sees only name, category and description (`backend/utils/embeddings.js`), so price, colour, size and stock are invisible to the ranking. They are read out of the message instead and applied as a filter over the ranked candidates (`backend/utils/retrievalFilters.js`, `backend/utils/retrieval.js`): products that meet a stated budget, colour or gender are placed first, and the answer is told how many of them actually fit so it does not recommend the rest as if they did. That change is what took top-1 from 94.9% to 97.4%: "gym clothes for a woman under $30" now answers with the $25 Stretch Leggings instead of the $40 joggers.
-- Still open: a negation ("a plain t-shirt, not a graphic one") is not a constraint the filter understands, so it is left to the embedding. That is the one query not at rank 1.
+- The embedding still sees only name, category and description (`backend/utils/embeddings.js`), so price, colour, size and stock are invisible to the ranking. They are read out of the message instead and applied as a filter over the ranked candidates (`backend/utils/retrievalFilters.js`, `backend/utils/retrieval.js`): products that meet a stated budget, colour or gender are placed first, and the answer is told how many of them actually fit so it does not recommend the rest as if they did. That change is what took top-1 from 94.9% to 100%: "gym clothes for a woman under $30" now answers with the $25 Stretch Leggings instead of the $40 joggers.
+- A stated exclusion is handled the same way: "a plain t-shirt, not a graphic one", "office wear, no jeans" and "warm layers without a jacket" read the words after the cue and drop products whose name, category, tags or colours match them. A budget phrase is stripped first, so "no more than $30" is read as a budget and not as an exclusion of "more".
+- Still open: an exclusion that is phrased without one of the cues (not, no, without, except, excluding, avoid, non), or one that names something only the description mentions, is left to the embedding.
 
 Rerun it after changing the embedding model, the embedded fields or the catalogue:
 
@@ -116,10 +117,10 @@ cd backend
 npm test
 ```
 
-`node --test`, no extra dependencies. 22 tests over the parts that are easy to break and cheap to check without a database or a model call:
+`node --test`, no extra dependencies. 28 tests over the parts that are easy to break and cheap to check without a database or a model call:
 
-- `test/retrievalFilters.test.js`: reading a budget, a colour and a gender out of a shopper's sentence, including the spellings people actually use, a budget in a currency the store does not price in, and the words that must not be read as a colour.
-- `test/retrieval.test.js`: cosine ranking, top-K selection, and that a stated budget or colour puts the products that meet it first while a message with no constraint ranks purely by similarity.
+- `test/retrievalFilters.test.js`: reading a budget, a colour, a gender and an exclusion out of a shopper's sentence, including the spellings people actually use, a budget in a currency the store does not price in, the words that must not be read as a colour, and that "no more than $30" is a budget rather than an exclusion.
+- `test/retrieval.test.js`: cosine ranking, top-K selection, that a stated budget or colour puts the products that meet it first, that a stated exclusion drops the product it names even when it ranks first, and that a message with no constraint ranks purely by similarity.
 - `test/seedPlan.test.js`: what a seed would create, update or leave alone, and that a photo already in the database is never part of a seed's changes.
 
 ---
