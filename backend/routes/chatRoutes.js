@@ -15,7 +15,7 @@ const FALLBACK_CATALOG_SIZE = 20;
 
 // Everything the reply needs from a product, embedding included, so the
 // ranking can happen in this process.
-const RETRIEVAL_FIELDS = 'name price category images embedding';
+const RETRIEVAL_FIELDS = 'name price category tags images embedding';
 
 function formatCatalog(products) {
     return products.map(p => `- ${p.name} (${p.category}): $${p.price}`).join('\n');
