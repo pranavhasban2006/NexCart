@@ -24,6 +24,23 @@ const GENDER_WORDS = {
     men: ['man', 'men', 'mens', 'male', 'guy', 'guys', 'boy', 'boys']
 };
 
+// A stated exclusion. "a plain t-shirt, not a graphic one" is a constraint the
+// embedding cannot see for the same reason a budget is not: cosine similarity
+// has no idea what "not" does. The words after the cue are read out and applied
+// as a filter over the ranked candidates, so the excluded thing drops out
+// instead of scoring highly for being mentioned.
+const NEGATION_CUES = ['not', 'no', 'without', 'except', 'excluding', 'avoid', 'non'];
+
+// Words that carry no meaning for an exclusion: "not a graphic one" excludes
+// "graphic", not "a" or "one".
+const NEGATION_STOPWORDS = new Set([
+    'a', 'an', 'the', 'one', 'ones', 'any', 'anything', 'something', 'thing', 'things',
+    'stuff', 'it', 'them', 'those', 'these', 'and', 'or', 'but', 'for', 'with', 'in',
+    'on', 'at', 'to', 'of', 'my', 'me', 'i', 'is', 'are', 'be', 'do', 'does', 'want',
+    'need', 'like', 'that', 'this', 'so', 'just', 'only', 'more', 'less', 'than',
+    'under', 'below', 'over', 'above', 'too', 'really', 'very', 'please', 'all', 'very'
+]);
+
 // "under $30", "below 30", "less than 30", "up to $30", "max 30",
 // "budget of 30", "$30 or less".
 const MONEY = '(\\d+(?:,\\d{3})*(?:\\.\\d+)?)';
@@ -50,6 +67,18 @@ function toNumber(raw) {
     return Number.isFinite(value) ? value : null;
 }
 
+// Remove the first phrase a pattern matches, so a maximum is not read again as
+// a minimum: "no more than $30" contains "more than $30".
+function removeFirstMatch(patterns, text) {
+    for (const pattern of patterns) {
+        const match = pattern.exec(text);
+        if (match) {
+            return `${text.slice(0, match.index)} ${text.slice(match.index + match[0].length)}`;
+        }
+    }
+    return text;
+}
+
 function firstMatch(patterns, text) {
     for (const pattern of patterns) {
         const match = pattern.exec(text);
@@ -74,10 +103,9 @@ function parsePrice(text) {
             return { maxPrice: Math.max(low, high), minPrice: Math.min(low, high) };
         }
     }
-    return {
-        maxPrice: firstMatch(MAX_PRICE_PATTERNS, text),
-        minPrice: firstMatch(MIN_PRICE_PATTERNS, text)
-    };
+    const maxPrice = firstMatch(MAX_PRICE_PATTERNS, text);
+    const minPrice = firstMatch(MIN_PRICE_PATTERNS, maxPrice === null ? text : removeFirstMatch(MAX_PRICE_PATTERNS, text));
+    return { maxPrice, minPrice };
 }
 
 function parseColours(text) {
@@ -95,24 +123,66 @@ function parseGender(text) {
     return null;
 }
 
+// A budget phrase is removed before the exclusions are read, so "no more than
+// $30" is a budget and not an exclusion of "more".
+function stripPricePhrases(text) {
+    let stripped = String(text || '');
+    for (const pattern of [RANGE_PATTERN, ...MAX_PRICE_PATTERNS, ...MIN_PRICE_PATTERNS]) {
+        stripped = stripped.replace(pattern, ' ');
+    }
+    return stripped;
+}
+
+// The words the shopper asked to leave out.
+//
+// Only the words right after the cue are taken (up to three), and only from the
+// name, the category, the tags and the colours of a product: an exclusion that
+// also searched descriptions would throw out a shirt because its copy mentions
+// the word once.
+function parseExclusions(text) {
+    const words = stripPricePhrases(text)
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(Boolean);
+
+    const terms = [];
+    for (let i = 0; i < words.length; i++) {
+        if (!NEGATION_CUES.includes(words[i])) continue;
+        for (let j = i + 1; j < Math.min(words.length, i + 4); j++) {
+            const word = words[j];
+            if (word.length < 3 || NEGATION_STOPWORDS.has(word)) continue;
+            terms.push(word);
+        }
+    }
+    return [...new Set(terms)];
+}
+
 // Read every constraint the message states. Missing constraints come back as
 // null or an empty list, so hasConstraints() is the one place that decides
 // whether any filtering is needed at all.
 function parseQueryFilters(text) {
     const message = String(text || '');
     const price = parsePrice(message);
+    const exclude = parseExclusions(message);
     return {
         maxPrice: price.maxPrice,
         minPrice: price.minPrice,
-        colours: parseColours(message),
+        // "not black" is an exclusion, not a preference for black.
+        colours: parseColours(message).filter(colour => !exclude.includes(colour)),
         gender: parseGender(message),
+        exclude,
         ignoredCurrency: price.ignoredCurrency === true
     };
 }
 
 function hasConstraints(filters) {
     if (!filters) return false;
-    return filters.maxPrice !== null || filters.minPrice !== null || filters.colours.length > 0 || filters.gender !== null;
+    return filters.maxPrice !== null
+        || filters.minPrice !== null
+        || filters.colours.length > 0
+        || filters.gender !== null
+        || filters.exclude.length > 0;
 }
 
 function normaliseProductColour(colour) {
@@ -140,6 +210,20 @@ function matchesFilters(product, filters) {
 
     if (filters.gender && product.gender && product.gender !== filters.gender) return false;
 
+    if (filters.exclude.length > 0) {
+        const searchable = normaliseWords([
+            product.name,
+            product.category,
+            ...(Array.isArray(product.tags) ? product.tags : [])
+        ].filter(Boolean).join(' '))
+            + ' '
+            + (Array.isArray(product.colors) ? product.colors : []).map(normaliseProductColour).join(' ');
+        const excluded = filters.exclude.some(term =>
+            searchable.includes(` ${term} `) || searchable.includes(` ${term}s `) || searchable.includes(` ${term}es `)
+        );
+        if (excluded) return false;
+    }
+
     return true;
 }
 
@@ -156,6 +240,7 @@ function describeFilters(filters) {
     }
     if (filters.colours.length > 0) parts.push(`the colour ${filters.colours.join(' or ')}`);
     if (filters.gender) parts.push(`the ${filters.gender}'s section`);
+    if (filters.exclude.length > 0) parts.push(`nothing with ${filters.exclude.join(' or ')} in it`);
     return parts.join(', ');
 }
 
