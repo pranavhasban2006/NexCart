@@ -74,6 +74,47 @@ test('reads the gender the shopper names', () => {
     assert.strictEqual(parseQueryFilters('a plain t-shirt').gender, null);
 });
 
+test('reads an exclusion out of the sentence', () => {
+    assert.deepStrictEqual(parseQueryFilters('a plain t-shirt, not a graphic one').exclude, ['graphic']);
+    assert.deepStrictEqual(parseQueryFilters('office wear, no jeans').exclude, ['jeans']);
+    assert.deepStrictEqual(parseQueryFilters('warm layers without a jacket').exclude, ['jacket']);
+    assert.deepStrictEqual(parseQueryFilters('something non-graphic').exclude, ['graphic']);
+    assert.deepStrictEqual(parseQueryFilters('a plain t-shirt').exclude, []);
+});
+
+test('a budget is not mistaken for an exclusion', () => {
+    const filters = parseQueryFilters('no more than $30');
+    assert.strictEqual(filters.maxPrice, 30);
+    assert.strictEqual(filters.minPrice, null);
+    assert.deepStrictEqual(filters.exclude, []);
+});
+
+test('a negated colour is an exclusion, not a preference', () => {
+    const filters = parseQueryFilters('a top, not black');
+    assert.deepStrictEqual(filters.colours, []);
+    assert.deepStrictEqual(filters.exclude, ['black']);
+});
+
+test('an exclusion drops the product it names', () => {
+    const graphicTee = { name: 'Graphic Print Tee', category: 'Top Wear', price: 30, colors: ['White'], gender: 'women' };
+    const plainTee = { name: 'V-Neck Classic T-Shirt', category: 'Top Wear', price: 14.99, colors: ['White'], gender: 'men' };
+    const denimJeans = { name: 'Denim Jeans', category: 'Bottom Wear', price: 60, colors: ['Dark Blue'], gender: 'men' };
+
+    const noGraphic = parseQueryFilters('a plain t-shirt, not a graphic one');
+    assert.strictEqual(matchesFilters(graphicTee, noGraphic), false);
+    assert.strictEqual(matchesFilters(plainTee, noGraphic), true);
+
+    assert.strictEqual(matchesFilters(denimJeans, parseQueryFilters('trousers, no jeans')), false);
+    assert.strictEqual(matchesFilters(denimJeans, parseQueryFilters('trousers, no jeans, not black')), false);
+});
+
+test('an exclusion also matches a colour and a plural', () => {
+    const shorts = { name: 'Paperbag Waist Shorts', category: 'Bottom Wear', price: 35, colors: ['Khaki'], gender: 'women' };
+    assert.strictEqual(matchesFilters(shorts, parseQueryFilters('beach wear, not a short')), false);
+    const blackTop = { name: 'Lace-Trimmed Cami Top', category: 'Top Wear', price: 35, colors: ['Black', 'White'], gender: 'women' };
+    assert.strictEqual(matchesFilters(blackTop, parseQueryFilters('a top, not black')), false);
+});
+
 test('says when a message carries no constraint at all', () => {
     assert.strictEqual(hasConstraints(parseQueryFilters('warm layers for Ladakh')), false);
     assert.strictEqual(hasConstraints(parseQueryFilters('under $30')), true);
@@ -99,5 +140,6 @@ test('explains what it filtered, for the answer to repeat', () => {
     assert.match(text, /at most \$30/);
     assert.match(text, /black/);
     assert.match(text, /women/);
+    assert.match(describeFilters(parseQueryFilters('a plain tee, not a graphic one')), /nothing with graphic/);
     assert.strictEqual(describeFilters(parseQueryFilters('warm layers')), '');
 });
