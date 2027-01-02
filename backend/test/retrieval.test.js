@@ -73,6 +73,28 @@ test('a colour constrains the results', () => {
     }
 });
 
+test('a stated exclusion drops the product it names, even when it ranks first', () => {
+    const withTees = [
+        { name: 'Graphic Print Tee', price: 30, colors: ['White'], gender: 'women', embedding: vector(1, 0, 0) },
+        { name: 'Oversized Graphic T-Shirt', price: 19.99, colors: ['Black'], gender: 'men', embedding: vector(0.99, 0.01, 0) },
+        { name: 'V-Neck Classic T-Shirt', price: 14.99, colors: ['White'], gender: 'men', embedding: vector(0.8, 0.2, 0) },
+        { name: 'Casual T-Shirt', price: 25, colors: ['Black'], gender: 'women', embedding: vector(0.7, 0.3, 0) }
+    ];
+    const selection = selectTopProducts({
+        products: withTees,
+        queryVector: vector(1, 0, 0),
+        queryText: 'a plain t-shirt, not a graphic one',
+        topK: 3
+    });
+    assert.strictEqual(selection.constrained, true);
+    assert.deepStrictEqual(selection.filters.exclude, ['graphic']);
+    assert.deepStrictEqual(selection.products.slice(0, 2).map(product => product.name), [
+        'V-Neck Classic T-Shirt',
+        'Casual T-Shirt'
+    ]);
+    assert.match(filterNote(selection), /nothing with graphic/);
+});
+
 test('a message with no constraint ranks purely by similarity', () => {
     const selection = selectTopProducts({
         products: catalogue,
